@@ -1,0 +1,174 @@
+<!doctypehtml><html lang=en><meta charset=UTF-8><meta content="width=device-width,initial-scale=1"name=viewport><title>Image Compression App</title><style>body{margin:0;height:100svh;font-family:system-ui,sans-serif;background:#f5f5f5}.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;background:#fff;padding:10px 16px;border-bottom:1px solid #ddd}.control-checkbox,.control-item{display:flex;flex-direction:column;font-size:13px;min-width:120px}.control-item input,.control-item select{margin-top:2px;padding:5px 6px;border:1px solid #ccc;border-radius:5px;font-size:13px;width:120px}.control-checkbox{flex-direction:row;gap:6px;min-width:auto}button{padding:6px 14px;font-size:13px;border:none;border-radius:6px;cursor:pointer;white-space:nowrap}#compressBtn{background:#3b82f6;color:#fff}#compressBtn:hover{background:#2563eb}#downloadBtn{background:#22c55e;color:#fff}#downloadBtn:hover{background:#16a34a}#clearBtn{background:#f43f5e;color:#fff}#clearBtn:hover{background:#e11d48}#progress{font-size:13px;margin-left:10px}#dropZone{position:relative;margin:10px;border:2px dashed #bbb;border-radius:12px}#previewWrap{display:flex;gap:10px;padding:10px;height:calc(100svh - 110px)}.panel{flex:1;background:#fff;border:1px solid #ddd;border-radius:10px;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;min-height:300px}.panel img{max-width:100%;max-height:90%;object-fit:contain}.info{font-size:13px;margin-top:6px;color:#555}#dropOverlay{position:absolute;inset:10px;border-radius:10px;background:rgba(0,0,0,.45);display:flex;justify-content:center;align-items:center;opacity:0;pointer-events:none;transition:opacity .2s ease}.overlay-content{text-align:center;color:#fff;font-size:20px;font-weight:500}.overlay-icon{font-size:48px;margin-bottom:10px}#dropZone.dragover #dropOverlay{opacity:1;pointer-events:auto}.hide-overlay #dropOverlay{opacity:0!important;pointer-events:none!important}@media (max-width:768px){#previewWrap{flex-direction:column;height:auto}.panel{min-height:220px}.controls{flex-direction:column;align-items:flex-start}}</style><div class=controls><div class=control-item>Max WH <input id=maxWH type=number value=1024></div><div class=control-item>Max KB <input id=maxKB type=number value=200></div><div class=control-item>Format <select id=fileType><option value="">Auto<option value=image/jpeg>JPEG<option value=image/png>PNG<option value=image/webp>WEBP</select></div><label class=control-checkbox><input id=preserveResolution type=checkbox> Preserve Res</label> <label class=control-checkbox><input id=preserveExif type=checkbox> Preserve EXIF</label> <label class=control-checkbox><input id=autoCompress type=checkbox> Auto Compress</label> <label class=control-checkbox><input id=autoDownload type=checkbox> Auto DL</label> <button id=compressBtn>Compress</button> <button id=downloadBtn>Download</button> <button id=clearBtn>× Clear</button><div id=progress>0%</div></div><div id=dropZone><div id=dropOverlay><div class=overlay-content><div class=overlay-icon>📁</div><div class=overlay-text>Drop image here<br>or click to upload</div></div></div><div id=previewWrap><div class=panel id=panel1><img id=originalImg><div class=info id=originalInfo></div></div><div class=panel><img id=compressedImg><div class=info id=compressedInfo></div></div></div></div><input id=fileInput type=file hidden><script src=https://cdn.jsdelivr.net/npm/browser-image-compression/dist/browser-image-compression.js></script><script>
+            const dropZone = document.getElementById("dropZone");
+            const fileInput = document.getElementById("fileInput");
+
+            const originalImg = document.getElementById("originalImg");
+            const compressedImg = document.getElementById("compressedImg");
+
+            const originalInfo = document.getElementById("originalInfo");
+            const compressedInfo = document.getElementById("compressedInfo");
+
+            const progressBox = document.getElementById("progress");
+            const clearBtn = document.getElementById("clearBtn");
+
+            let selectedFile = null;
+            let compressedFile = null;
+
+            function updateOverlay() {
+                if (originalImg.src) {
+                    dropZone.classList.add("hide-overlay");
+                } else {
+                    dropZone.classList.remove("hide-overlay");
+                }
+            }
+
+            clearBtn.addEventListener("click", () => {
+                selectedFile = null;
+                compressedFile = null;
+
+                originalImg.src = "";
+                compressedImg.src = "";
+                originalInfo.textContent = "";
+                compressedInfo.textContent = "";
+                progressBox.textContent = "0%";
+
+                updateOverlay();
+            });
+
+            dropZone.addEventListener("click", () => fileInput.click());
+
+            ["dragenter", "dragover", "dragleave", "drop"].forEach((ev) =>
+                dropZone.addEventListener(ev, (e) => e.preventDefault()),
+            );
+
+            dropZone.addEventListener("dragover", () =>
+                dropZone.classList.add("dragover"),
+            );
+            dropZone.addEventListener("dragleave", () =>
+                dropZone.classList.remove("dragover"),
+            );
+
+            dropZone.addEventListener("drop", (e) => {
+                dropZone.classList.remove("dragover");
+
+                selectedFile = e.dataTransfer.files[0];
+                loadOriginal(selectedFile);
+
+                if (document.getElementById("autoCompress").checked)
+                    compressNow();
+            });
+
+            fileInput.addEventListener("change", (e) => {
+                selectedFile = e.target.files[0];
+                loadOriginal(selectedFile);
+
+                if (document.getElementById("autoCompress").checked)
+                    compressNow();
+            });
+
+            function updateMaxWHState() {
+                const maxWH = document.getElementById("maxWH");
+                const preserveResolution =
+                    document.getElementById("preserveResolution");
+
+                maxWH.disabled = preserveResolution.checked;
+
+                
+                maxWH.style.opacity = preserveResolution.checked ? "0.5" : "1";
+            }
+
+            document
+                .getElementById("preserveResolution")
+                .addEventListener("change", updateMaxWHState);
+
+            
+            updateMaxWHState();
+
+      
+            function loadOriginal(file) {
+                const url = URL.createObjectURL(file);
+
+                originalImg.onload = () => {
+                    const w = originalImg.naturalWidth;
+                    const h = originalImg.naturalHeight;
+
+                    originalInfo.innerHTML = `
+            Name: ${file.name}<br>
+            Type: ${file.type}<br>
+            Size: ${(file.size / 1024).toFixed(2)} KB<br>
+            Resolution: ${w} × ${h}
+        `;
+
+                    updateOverlay();
+                };
+
+                originalImg.src = url;
+            }
+            async function compressNow() {
+                if (!selectedFile) return alert("No image selected");
+
+                const maxWH = document.getElementById("maxWH");
+                const maxKB = document.getElementById("maxKB");
+                const preserveResolution =
+                    document.getElementById("preserveResolution");
+                const preserveExif = document.getElementById("preserveExif");
+                const fileType = document.getElementById("fileType");
+                const autoDownload = document.getElementById("autoDownload");
+
+                const options = {
+                    maxSizeMB: Number(maxKB.value) / 1024,
+                    useWebWorker: true,
+                    preserveExif: preserveExif.checked,
+                    fileType: fileType.value || undefined,
+                    onProgress: (p) =>
+                        (progressBox.textContent = "Progress: " + p + "%"),
+                };
+
+                if (!preserveResolution.checked)
+                    options.maxWidthOrHeight = Number(maxWH.value);
+
+                try {
+                    compressedFile = await imageCompression(
+                        selectedFile,
+                        options,
+                    );
+
+                    const url = URL.createObjectURL(compressedFile);
+
+                    compressedImg.onload = () => {
+                        const w = compressedImg.naturalWidth;
+                        const h = compressedImg.naturalHeight;
+
+                        compressedInfo.innerHTML = `
+                Name: ${compressedFile.name}<br>
+                Type: ${compressedFile.type}<br>
+                Size: ${(compressedFile.size / 1024).toFixed(2)} KB<br>
+                Resolution: ${w} × ${h}
+            `;
+                    };
+
+                    compressedImg.src = url;
+                    progressBox.textContent = "Progress: 100%";
+
+                    if (autoDownload.checked) downloadFile();
+                } catch (err) {
+                    alert("Compression failed");
+                    console.error(err);
+                }
+            }
+
+            document
+                .getElementById("compressBtn")
+                .addEventListener("click", compressNow);
+            function downloadFile() {
+                if (!compressedFile) return alert("Nothing to download");
+
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(compressedFile);
+                link.download = "compressed-" + selectedFile.name;
+                link.click();
+            }
+
+            document
+                .getElementById("downloadBtn")
+                .addEventListener("click", downloadFile);</script>
